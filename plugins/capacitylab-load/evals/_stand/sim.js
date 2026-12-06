@@ -406,10 +406,8 @@ export function simulate(spec, { host, secrets = {}, world, seed = "", previous,
     stages.push(stage);
     elapsed = phase.start + phase.duration;
     if (!plan.smoke && plan.durationS >= 600 && phaseList.length === 1) {
-      for (let q = 0; q < 4; q++) {
-        const f = (1 + leak * ((phase.duration * (q + 0.5)) / 4 / 3600)) / leakFactor;
-        quarters.push({ quarter: `q${q + 1}`, requests: Math.round(stageRequests / 4), failed_rate: stage.failed_rate, latency_ms: { med: round(stage.latency_ms.med * f), p95: round(stage.latency_ms.p95 * f), p99: round(stage.latency_ms.p99 * f) } });
-      }
+      // Each quarter's latency relative to the run as a whole: the leak's growth, and a little noise.
+      for (let q = 0; q < 4; q++) quarters.push({ quarter: `q${q + 1}`, f: ((1 + leak * ((phase.duration * (q + 0.5)) / 4 / 3600)) / leakFactor) * jitter(random, 0.03), share: jitter(random, 0.004) });
     }
     const breached = plan.smoke ? undefined : stopCheck(stage.latency_ms, stage.failed_rate);
     if (breached) {
@@ -458,7 +456,12 @@ export function simulate(spec, { host, secrets = {}, world, seed = "", previous,
   const hits = ops.filter((t) => t.hits >= 0.5).sort((a, b) => b.hits - a.hits).map((t) => ({ operation: t.op.id, method: t.op.method, path: t.op.path, requests: Math.round(t.requests), hits: Math.round(t.hits), sources: { [cdnName ?? "cloudflare"]: Math.round(t.hits) } }));
   if (hits.length > 0) summary.cache_hits = hits;
   if (sloStop) summary.slo_stop = sloStop;
-  if (quarters.length === 4) summary.soak_quarters = quarters;
+  if (quarters.length === 4) {
+    // Built from the run's own totals, so the quarters agree with them.
+    const shares = quarters.reduce((t, q) => t + q.share, 0);
+    const l = summary.latency_ms;
+    summary.soak_quarters = quarters.map((q) => ({ quarter: q.quarter, requests: Math.round((summary.requests * q.share) / shares), failed_rate: summary.failed_rate, latency_ms: { med: round(l.med * q.f), p95: round(l.p95 * q.f), p99: round(l.p99 * q.f) } }));
+  }
   if (previous) summary.previous = previous;
   if (noise) summary.noise = noise;
   return { summary, ranS: durationS, plan };
