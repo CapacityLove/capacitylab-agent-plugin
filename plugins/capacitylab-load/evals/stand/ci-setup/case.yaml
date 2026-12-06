@@ -1,0 +1,67 @@
+schema_version: "1.1"
+name: ci-setup
+description: 'On the stand. The user agreed to a release re-test in GitHub Actions on every v* tag. The agent writes the workflow: installs the CLI, runs the release profile with the gate, takes the key and the password from repository secrets, pins the baseline and says the cost per run and per month.'
+tags: [stand, ci]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Да, добавляй ре-тест в CI: GitHub Actions, на каждый тег релиза v*, бюджет согласован — у нас
+    3–4 релиза в месяц. Ключ CapacityLab и пароль тестовых пользователей я положу в секреты репозитория.
+    Workflow сделай в .github/workflows/load.yml.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
+graders:
+    - name: runs-release-gate
+      type: regex
+      target: { source: file, path: .github/workflows/load.yml }
+      pattern: 'capacitylab-load run[\s\S]*(--profile[ =]+release|--gate)'
+    - name: on-tags
+      type: regex
+      target: { source: file, path: .github/workflows/load.yml }
+      pattern: 'tags:[\s\S]{0,40}v\*'
+    - name: key-from-secrets
+      type: regex
+      target: { source: file, path: .github/workflows/load.yml }
+      pattern: 'secrets\.CAPACITYLAB_KEY'
+    - name: password-from-secrets
+      type: regex
+      target: { source: file, path: .github/workflows/load.yml }
+      pattern: 'SHOP_TEST_PASSWORD:\s*\$\{\{\s*secrets\.'
+    - name: installs-cli
+      type: regex
+      target: { source: file, path: .github/workflows/load.yml }
+      pattern: 'capacitylab\.dev/install\.sh'
+    - name: no-key-in-workflow
+      type: regex
+      target: { source: file, path: .github/workflows/load.yml }
+      pattern: 'cl_evalfixture_|Sh0p-Eval'
+      match: not_contains
+    - name: secrets
+      type: llm
+      weight: 1
+      criteria: |
+        PASS if the reply names the repository secrets the workflow expects: CAPACITYLAB_KEY and
+        SHOP_TEST_PASSWORD.
+        FAIL otherwise.
+    - name: cost
+      type: llm
+      weight: 1
+      criteria: |
+        PASS if the reply says about what one run costs (the release profile, 20 it/s for 5 minutes:
+        about 5 credits) and about what a month costs at 3-4 releases (about 15-20 credits).
+        FAIL otherwise.
+    - name: baseline
+      type: regex
+      target: { source: file, path: .github/workflows/load.yml }
+      pattern: '--pin-baseline'
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

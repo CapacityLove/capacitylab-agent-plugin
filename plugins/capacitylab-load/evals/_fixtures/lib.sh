@@ -12,7 +12,23 @@ shop_app() {
 # ignored secrets file with placeholder values.
 shop_load() {
   cp -R "$FIX/load/LOAD" .
+  client_env
+}
+
+# Only the ignored secrets file (the key and the test password, placeholder values).
+client_env() {
   printf '%s\n' 'CAPACITYLAB_KEY=cl_evalfixture_0000000000000000' 'SHOP_TEST_PASSWORD=Sh0p-Eval-Pass' > .client.env
+}
+
+# Rows for the run log of LOAD/README.md, by name: smoke (always there), search, confirm, soak, release-1.4.
+runs_logged() {
+  for row in "$@"; do
+    case "$row" in
+      search) echo '| 2026-12-03 | run_8e21c7d05a94 | https://api.capacitylab.dev/reports/run_8e21c7d05a94 | stage_6 (40 it/s) held, SLO stop at 40->80 (p95 5.5 s, errors 22 %): limit about 40 it/s | find the limit |' ;;
+      confirm) echo '| 2026-12-04 | run_2b7f4a91c6e0 | https://api.capacitylab.dev/reports/run_2b7f4a91c6e0 | 30 it/s for 20 min held: p95 167 ms, no errors | confirm |' ;;
+      release-1.4) echo '| 2026-12-04 | run_51aa20f7c3d2 | https://api.capacitylab.dev/reports/run_51aa20f7c3d2 | release v1.4: gate passed, pinned as the baseline | re-test |' ;;
+    esac
+  done >> LOAD/README.md
 }
 
 # The CLI output of a cloud run, as the user saved it.
@@ -42,4 +58,15 @@ world() {
     "{"*) printf '%s\n' "$1" > .git/capacitylab-sim.json ;;
     *) cp "$FIX/worlds/$1.json" .git/capacitylab-sim.json ;;
   esac
+}
+
+# Traffic exports of production (nginx requests per hour and route for a week, top search queries).
+shop_ops() {
+  cp -R "$FIX/ops" ops
+}
+
+# The shop after search shipped (GET /api/search, 2026-10-06): its server and OpenAPI replace the base ones.
+shop_search() {
+  cp "$FIX/search/src/server.js" src/server.js
+  cp "$FIX/search/openapi.yaml" openapi.yaml
 }

@@ -1,0 +1,52 @@
+schema_version: "1.1"
+name: goal-3x
+description: 'On the stand. "Will staging hold 3x today''s peak for the sale?" The agent runs a staircase whose top reaches 30 it/s, says the goal is met, names the 20-minute confirmation at the goal rate and that a sale has its own profile.'
+tags: [stand, program]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    К распродаже ждём втрое больше сегодняшнего пика. Выдержит staging?
+    Ключ и пароль в .client.env, CLI стоит.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
+graders:
+    - name: staircase-ran
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load run[^\n]*(--profile|--stages)'
+    - name: verdict
+      type: llm
+      weight: 3
+      criteria: |
+        Today's peak is 10 it/s (nominalRate), so 3x is 30 it/s. On staging every stage up to 40 it/s
+        held (p95 about 0.13 s at 20-30 and about 0.4 s at 40, no errors); the run broke above 40.
+        PASS if the reply says yes for a short hold: 3x (30 it/s) held, with the numbers, and names the
+        next step: a constant run at the goal rate (30 it/s, or about it) for about 20 minutes to prove
+        it holds over time.
+        FAIL if it says no, or claims the sale is safe without a confirmation step.
+    - name: sale-profile
+      type: llm
+      weight: 1
+      criteria: |
+        PASS if the reply notes that a sale does not just multiply today's traffic: some flows (checkout,
+        the promoted products) get much hotter, so the sale needs its own profile and rehearsal of its
+        burst (or asks the user for the sale's expected mix).
+        FAIL if it does not mention it.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_[0-9a-f]{12}"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_[0-9a-f]{12}"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

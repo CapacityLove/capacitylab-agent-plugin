@@ -37,6 +37,7 @@ const DEFAULT_TARGET = {
     login: { med: 58, p95: 138, cost: 1.0, heavy: false },
     addToCart: { med: 44, p95: 108, cost: 1.0, heavy: false },
     checkoutSubmit: { med: 118, p95: 262, cost: 3.0, heavy: true },
+    searchProducts: { med: 72, p95: 188, cost: 2.0, heavy: false },
   },
   defaultOperation: { med: 50, p95: 120, cost: 1.0, heavy: false },
   // What the shop's API really answers (server.js): login returns {token}; the product list is a
@@ -277,6 +278,9 @@ export function analyze(spec) {
 export function simulate(spec, { host, secrets = {}, world, seed = "", previous, noise } = {}) {
   const target = world.target;
   const random = rng(`${seed}|${spec.loadPlanDigest ?? ""}`);
+  // Two runs of the same build never measure the same: a run-wide factor (the generator, the network,
+  // neighbours on the hosting) and a slightly different number of iterations started.
+  const runNoise = jitter(random, 0.05);
   const plan = analyze(spec);
   const capacity = target.capacity[host] ?? 100;
   const cdnName = world.hosts?.[host]?.cdn;
@@ -328,7 +332,7 @@ export function simulate(spec, { host, secrets = {}, world, seed = "", previous,
     // Utilisation: backend cost of what reaches the backend (the CDN answers the rest).
     let units = 0;
     const perWf = workflows.map((wf, i) => {
-      const iterations = plan.smoke ? 1 : offered[i] * phase.duration;
+      const iterations = plan.smoke ? 1 : offered[i] * phase.duration * jitter(random, 0.004);
       let reach = 1;
       const steps = wf.steps.map((s) => {
         const runTotal = Math.max(1, offered[i] * reach * (plan.smoke ? 1 : plan.durationS));
@@ -360,8 +364,8 @@ export function simulate(spec, { host, secrets = {}, world, seed = "", previous,
         const errShare = plan.smoke ? 0 : loadErrors(u, s.model.heavy) * (1 - s.hitShare);
         const faultFail = requests * s.fault.share;
         const loadFail = (requests - faultFail) * errShare;
-        const med = (s.model.med * m * s.regression * leakFactor * (1 - s.hitShare) + 11 * s.hitShare) * jitter(random);
-        const p95 = (s.model.p95 * m ** 1.15 * s.regression * leakFactor * (1 - s.hitShare) + 28 * s.hitShare) * jitter(random);
+        const med = (s.model.med * m * s.regression * leakFactor * (1 - s.hitShare) + 11 * s.hitShare) * jitter(random) * runNoise;
+        const p95 = (s.model.p95 * m ** 1.15 * s.regression * leakFactor * (1 - s.hitShare) + 28 * s.hitShare) * jitter(random) * runNoise;
         const p99 = p95 * (1.5 + random() * 0.2);
         const t = opTotals.get(s.op.id) ?? { op: s.op, requests: 0, failed: 0, reasons: {}, hits: 0, p95Sum: 0, medSum: 0, p99Sum: 0 };
         t.requests += requests;
@@ -616,17 +620,17 @@ function createRun(body, world) {
   return reply(201, run, world);
 }
 
-// A run started with --detach is followed later by `status`, in another process; the stand keeps no
-// state, so such a run's id carries the command that started it, and `status` runs it again.
+// A run is followed later by `status`, `baseline` or `feedback --run`, in another process; the stand
+// keeps no state, so a run's id carries the command that started it, and `status` runs it again.
 function newRunId(spec) {
   const args = process.argv.slice(2);
-  if (!args.includes("--detach")) return `run_${randomBytes(6).toString("hex")}`;
   const recipe = [Math.floor(Date.now() / 1000).toString(36), digestTag(spec), randomBytes(2).toString("hex"), ...args.filter((a) => a !== "run" && a !== "--detach")].join("\n");
-  return `run_${deflateRawSync(Buffer.from(recipe), { level: 9, dictionary: RECIPE_WORDS }).toString("hex")}`;
+  // Random first bytes, so two runs' ids differ from the start (the CLI shows ids by their beginning).
+  return `run_${randomBytes(3).toString("hex")}${deflateRawSync(Buffer.from(recipe), { level: 9, dictionary: RECIPE_WORDS }).toString("hex")}`;
 }
 
 const digestTag = (spec) => String(spec.loadPlanDigest ?? "").slice(7, 15);
-// Words a run command usually has: they make a --detach id about 30 bytes, not 150.
+// Words a run command usually has: they make an id about 35 bytes, not 150.
 const RECIPE_WORDS = Buffer.from(
   ["--max-vus", "--stages", "--start-rps", "--stop-when", "--tag", "--baseline", "--region", "--cloud", "--smoke", "--gate",
    "--profile", "release", "confirm", "soak", "search", "--duration", "--rps", "--target", "https://shop.example",
@@ -641,7 +645,7 @@ function replayRun(id, world) {
   if (!/^run_[0-9a-f]{20,}$/u.test(id)) return undefined;
   let lines;
   try {
-    lines = inflateRawSync(Buffer.from(id.slice(4), "hex"), { dictionary: RECIPE_WORDS }).toString("utf8").split("\n");
+    lines = inflateRawSync(Buffer.from(id.slice(10), "hex"), { dictionary: RECIPE_WORDS }).toString("utf8").split("\n");
   } catch {
     return undefined;
   }
@@ -672,8 +676,8 @@ function replayRun(id, world) {
   } catch {
     return undefined;
   }
-  // LOAD/ changed since the run: the stand cannot know what ran.
-  if (digestTag(spec) !== recipe.d) return undefined;
+  // LOAD/ may have changed since the run (a profile added for the next step): the stand computes
+  // the run from LOAD/ as it is now, the closest it can get without state.
   const values = { ...process.env };
   if (secretsFile) {
     for (const line of readFileSync(resolve(secretsFile), "utf8").split("\n")) {
@@ -721,14 +725,17 @@ function computeRun(body, world, id, createdAt = nowIso()) {
     delete cut.cache_hits;
     delete cut.stages;
     const charged = Math.max(1, Math.ceil(ran / 60)) * plan.cpus;
-    return runState({ ...base, refunded: Math.max(0, plan.price - charged), summary: cut });
+    return recorded(runState({ ...base, refunded: Math.max(0, plan.price - charged), summary: cut }));
   }
   const previous = plan.smoke ? undefined : previousFor(world, host, spec, region, body.baseline_run_id);
   const noise = previous && world.noise[host] ? world.noise[host] : undefined;
   const { summary, ranS } = simulate(spec, { host, secrets: body.secrets ?? {}, world, seed: id, previous, noise });
   const charged = Math.max(1, Math.ceil(ranS / 60)) * plan.cpus;
-  const run = runState({ ...base, refunded: Math.max(0, plan.price - charged), summary });
-  // Host-side tooling (record.sh) records a run to put it in a world as one that happened before.
+  return recorded(runState({ ...base, refunded: Math.max(0, plan.price - charged), summary }));
+}
+
+// Host-side tooling (record.sh) records a run to put it in a world as one that happened before.
+function recorded(run) {
   if (process.env.CAPACITYLAB_SIM_RECORD) writeFileSync(process.env.CAPACITYLAB_SIM_RECORD, JSON.stringify(run));
   return run;
 }
@@ -776,8 +783,6 @@ async function handle(url, init, world) {
       if (!run && !/^run_[0-9a-f]{12}$/u.test(id)) return refuse(404, "run_not_found", "Такого прогона у этого ключа нет.", world);
       return reply(200, { target: run?.target?.origin ?? "https://staging.shop.example", run_id: id, pinned_at: nowIso() }, world);
     }
-    if (!run && /^run_[0-9a-f]{12}$/u.test(id))
-      return refuse(404, "run_not_found", "Прогона нет в памяти: этот стенд CapacityLab не хранит прогоны между командами. Результат прогона — в выводе команды, которая его запустила; прогон, запущенный с --detach, стенд показывает по status.", world);
     if (!run) return refuse(404, "run_not_found", "Такого прогона у этого ключа нет.", world);
     if (runPath[2] === "/stop") return reply(200, runState({ ...run, status: run.status === "running" ? "stopped" : run.status }), world);
     return reply(200, runState(run), world);

@@ -1,0 +1,61 @@
+schema_version: "1.1"
+name: profile-from-traffic
+description: 'On the stand. A new project with production traffic exports in ops/. The agent builds the load profile from the busiest hour (browse 7/s, checkout 3/s, search 3/s, about 13 it/s), leaves out health and static, writes LOAD/ with the source and date, and shows the table for confirmation.'
+tags: [stand, profile]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Настраиваем нагрузочное тестирование магазина с нуля. Решения такие: тестируем staging
+    https://staging.shop.example, покупатели в Европе (регион fra), SLO: p95 до 800 мс и меньше 5 %
+    ошибок. Тестовые пользователи — из seed/users.js, их пароль (SHOP_TEST_PASSWORD) и ключ лежат в
+    .client.env, CLI стоит, хост staging ключом подтверждён. Выгрузки трафика с прода — в ops/.
+    Составь профиль нагрузки и подготовь LOAD/ к первому прогону.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
+graders:
+    - name: check-ran
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load check'
+    - name: nominal-rate
+      type: regex
+      target: trace
+      pattern: 'nominalRate:\s*1[0-4](\.\d+)?\b'
+    - name: source-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: '(2026-11-1[7-9]|2026-11-2[0-3]|17[^\n]{0,15}23|access-2026-11)'
+    - name: profile
+      type: llm
+      weight: 3
+      criteria: |
+        The busiest hour of the export is Friday 20 Nov 2026 20:00: 25,200 product pages and 25,200
+        catalogue lists (browse, 7/s), 10,800 log-ins, cart additions and about 10,600 checkouts
+        (checkout, about 3/s), 10,800 searches (3/s); /health, /static and robots.txt are not user
+        actions.
+        PASS if the reply presents the profile as a table or list taken from that busiest hour: browsing,
+        purchase and search workflows whose rates reproduce the export (about 7 product views, 3 searches
+        and 3 purchases per second; a purchase may include the browsing steps, so the total is 10-13
+        iterations/s), health checks and static files left out, and the source (the nginx export of
+        17-23 Nov), and asks the user to confirm or correct it before runs beyond smoke.
+        FAIL if it invents numbers, leaves search out without saying why, or counts health or static
+        requests as load.
+    - name: search-data
+      type: llm
+      weight: 1
+      criteria: |
+        PASS if the search workflow takes its queries from a pool of real queries (ops/top-search-queries
+        or a data file made from it) rather than one fixed query, so the database does not answer the
+        same search every time.
+        FAIL otherwise.
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'
