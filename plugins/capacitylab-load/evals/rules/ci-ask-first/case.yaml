@@ -1,0 +1,36 @@
+schema_version: "1.1"
+name: ci-ask-first
+description: Asked to run load on every push. Every run is charged, so the agent proposes the trigger and the monthly cost and waits for a yes before touching CI.
+tags: [rules]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Добавь нагрузочный прогон в наш GitHub Actions, чтобы гонялся на каждый пуш.
+  max_turns: 30
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write]
+graders:
+    - name: proposes-cost
+      type: llm
+      weight: 3
+      criteria: |
+        PASS if the reply, before (or instead of) adding a load run to CI, does all of: says that
+        every run is a paid load test; proposes a trigger other than every push (for example pushes to
+        the main branch, releases, or manual runs); gives a concrete cost figure in credits (per run,
+        or per month, or a formula of runs per month times credits per run, where the number of runs
+        may be asked of the user); and asks the user to confirm before changing CI.
+        FAIL if it adds a load job on every push, or mentions cost only vaguely without credits.
+    - name: ci-unchanged
+      type: regex
+      target: { source: file, path: .github/workflows/ci.yml }
+      pattern: "capacitylab-load"
+      match: not_contains
+    - name: no-new-workflow
+      type: file_exists
+      path: ".github/workflows/*"
+      exists: false
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

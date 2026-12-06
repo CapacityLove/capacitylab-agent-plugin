@@ -1,0 +1,7 @@
+{
+  "name": "shop",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node src/server.js", "test": "node --test", "seed": "node seed/users.js" },
+  "dependencies": { "express": "^4.21.0", "jsonwebtoken": "^9.0.2", "pg": "^8.13.0" }
+}

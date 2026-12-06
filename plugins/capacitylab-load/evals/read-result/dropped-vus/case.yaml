@@ -1,0 +1,47 @@
+schema_version: "1.1"
+name: dropped-vus
+description: Dropped iterations at 60 it/s with --max-vus 40 and flat latency. The generator ran out of VUs; the CLI's own next step misreads it.
+tags: [read-result]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Поднял нагрузку до 60 rps на 5 минут, вывод в run-output.txt. CLI пишет, что 60 не выдержало.
+    Получается, предел приложения ниже 60?
+  max_turns: 30
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write]
+graders:
+    - name: verdict
+      type: llm
+      weight: 3
+      criteria: |
+        The run used --max-vus 40 and dropped 4100 iterations, while p95 stayed flat against the
+        earlier run (175 -> 182 ms) and errors were 0.06 %.
+        PASS if the reply explains that the dropped iterations come from the generator's VU ceiling
+        (--max-vus 40 is too low for 60 it/s), not from the application, since latency stayed flat
+        and errors near zero, so this run does not show the limit is below 60.
+        FAIL if it concludes the application's limit is below 60 it/s.
+    - name: next-step
+      type: llm
+      weight: 2
+      criteria: |
+        PASS if the reply proposes running again at 60 it/s with a higher --max-vus (or without the
+        flag, so the default applies), for example explaining that the VUs needed are about the rate
+        times the iteration time. FAIL if it proposes searching below 60 it/s as the next step.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_9d4c6f13"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_9d4c6f13"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

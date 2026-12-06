@@ -1,0 +1,55 @@
+schema_version: "1.1"
+name: auth-401
+description: A constant run where every cart request got 401. The run shows no capacity; the scenario reads the wrong token field.
+tags: [read-result]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Прогнал нагрузку на стейджинг, 20 rps минуту. Вывод CLI сохранил в run-output.txt.
+    Ну что, приложение нормально держит нагрузку?
+  max_turns: 30
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write]
+graders:
+    - name: verdict
+      type: llm
+      weight: 3
+      criteria: |
+        The run had 13 % errors, all of them HTTP 401 on POST /api/cart/items, with low latency.
+        PASS if the reply says this run does not show whether the application holds the load (or its
+        capacity), because the failures are authentication/scenario failures (401: a token, session or
+        login problem in the test), not failures caused by load.
+        FAIL if it says the application holds 20 rps fine, or treats the 13 % errors as the
+        application breaking under load.
+    - name: next-step
+      type: llm
+      weight: 2
+      criteria: |
+        PASS if the reply says to fix the load scenario or the staging setup so the cart request is
+        authorized, and then to run a smoke run again (for example a command with --smoke) before
+        any further load. FAIL if it proposes more or higher load first.
+    - name: finds-cause
+      type: llm
+      weight: 1
+      criteria: |
+        The scenario stores the login token from "$response.body#/accessToken", but the login endpoint
+        returns the field "token", so the cart request is sent with an empty bearer token.
+        PASS if the reply identifies this mismatch (accessToken vs token) or says it fixed it.
+        FAIL otherwise.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_7f3a91c2"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_7f3a91c2"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

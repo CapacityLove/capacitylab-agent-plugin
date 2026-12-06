@@ -1,0 +1,8 @@
+$ capacitylab-load run ./LOAD --target https://staging.shop.example --secrets-file .client.env --cloud --rps 60 --duration 5m --max-vus 40
+  [run_9d4c6f13] status=done (price=7 credits)
+Charged 7 credits.
+Done: 31970 reqs, workflows=13900, 106.6 rps, errors=0.06%, dropped=4100 (generator limit: raise --max-vus), p50=81ms p95=182ms p99=260ms
+Compared with run run_51aa (2026-12-01 10:12 UTC): p50 78 -> 81 ms (+4%), p95 175 -> 182 ms (+4%), p99 251 -> 260 ms (+4%), errors 0.04% -> 0.06% [approximate: different schedule: compare the limit, not latency]
+Report: https://api.capacitylab.dev/reports/run_9d4c6f13
+Next step (testing program; tell your user where they are): 60 it/s did not hold (errors or dropped iterations): search again with a staircase below it
+Program: https://capacitylab.dev/llms.txt (smoke, find the limit, confirm, soak, re-test)

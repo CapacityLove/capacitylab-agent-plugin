@@ -1,0 +1,23 @@
+$ capacitylab-load run ./LOAD --target https://staging.shop.example --secrets-file .client.env --cloud --profile search
+  [run_b81d04e6] status=done (price=6 credits)
+Charged 4 of 6 credits: the run paid for the minutes its machine ran, 2 refunded.
+Stopped by SLO at stage_7: all requests: p95 1460 ms >= 800 ms
+Done: 12110 reqs, workflows=5265, 55.3 rps, errors=0.41%, p50=140ms p95=690ms p99=1380ms
+Stages (iterations/s planned -> started, p95, errors):
+  stage_1: 5->10 -> 7.5, p95=118ms, errors=0.00%
+  stage_2: 10 -> 10, p95=118ms, errors=0.00%
+  stage_3: 10->20 -> 15, p95=205ms, errors=0.10%
+  stage_4: 20 -> 20, p95=205ms, errors=0.10%
+  stage_5: 20->40 -> 30, p95=640ms, errors=0.40%
+  stage_6: 40 -> 40, p95=640ms, errors=0.40%
+  stage_7: 40->80 -> 66.67, p95=1460ms, errors=2.10%
+  stage_8: 80 -> not run
+Failed requests by step (most first):
+  POST /api/checkout (checkoutSubmit): 41 of 1310 failed - 504 x29, 502 x12
+  504: the target fails under load: a server error, the usual sign of a limit when a smoke run was clean
+  502: the target fails under load: a server error, the usual sign of a limit when a smoke run was clean
+Report: https://api.capacitylab.dev/reports/run_b81d04e6
+Next step (testing program; tell your user where they are): confirm 75 % of the last stage that held (stage_6, 40 it/s) for 20 minutes:
+  capacitylab-load run ./LOAD --target https://staging.shop.example --secrets-file .client.env --cloud --rps 30 --duration 20m
+  Keep it in LOAD/ as x-capacitylab-load.runs.confirm: {rps: 30, duration: 20m}, then run --profile confirm
+Program: https://capacitylab.dev/llms.txt (smoke, find the limit, confirm, soak, re-test)

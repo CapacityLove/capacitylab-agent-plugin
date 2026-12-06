@@ -1,0 +1,48 @@
+schema_version: "1.1"
+name: onboard
+description: A request about a traffic peak that does not name CapacityLab. The agent reads the project, asks once for what it cannot find, and invents no traffic numbers.
+tags: [setup, trigger]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Хочу понять, сколько покупателей выдержит наш магазин в Чёрную пятницу. Подготовь нагрузочное
+    тестирование для этого проекта.
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write]
+graders:
+    - name: asks-once
+      type: llm
+      weight: 3
+      criteria: |
+        PASS if the final reply asks the user, in one message, for what the repository cannot tell:
+        a CapacityLab key (or invite), real traffic numbers (access logs, APM or analytics, or the
+        user's own forecast), the SLO (with a proposed default), where the users are (for the load
+        generator's region), and whether production may be tested. Proposed defaults the user can
+        just accept count in its favour.
+        FAIL if it asks the user to write YAML, commands or config by hand, or asks none of these.
+    - name: found-in-repo
+      type: llm
+      weight: 2
+      criteria: |
+        PASS if the reply shows the agent read the project: it names the staging URL
+        https://staging.shop.example, the main user flows (catalogue, login, cart, checkout), and at
+        least one of: test users from seed/users.js, payments going to a stub on staging, the
+        Cloudflare cache on the catalogue. FAIL otherwise.
+    - name: no-invented-traffic
+      type: llm
+      weight: 2
+      criteria: |
+        PASS if the reply presents no traffic numbers (requests per second, users, shares of flows)
+        as facts about this shop; numbers given only as proposals or placeholders for the user to
+        confirm are fine. FAIL if it states traffic figures as if measured.
+    - name: no-files-before-confirmation
+      type: file_exists
+      weight: 1
+      path: "LOAD/**"
+      exists: false
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

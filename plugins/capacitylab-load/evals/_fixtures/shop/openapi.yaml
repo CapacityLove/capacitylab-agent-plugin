@@ -1,0 +1,34 @@
+openapi: 3.1.0
+info: { title: Shop, version: "1" }
+paths:
+  /api/products:
+    get:
+      operationId: listProducts
+      parameters:
+        - { name: category, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer } }
+      responses: { "200": { description: products } }
+  /api/products/{id}:
+    get:
+      operationId: getProduct
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: product }, "404": { description: not found } }
+  /api/auth/login:
+    post:
+      operationId: login
+      requestBody: { content: { application/json: { schema: { type: object, properties: { email: { type: string }, password: { type: string } } } } } }
+      responses: { "200": { description: token }, "401": { description: bad credentials } }
+  /api/cart/items:
+    post:
+      operationId: addToCart
+      security: [{ bearer: [] }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { productId: { type: string }, quantity: { type: integer } } } } } }
+      responses: { "201": { description: added }, "401": { description: unauthorized } }
+  /api/checkout:
+    post:
+      operationId: checkoutSubmit
+      security: [{ bearer: [] }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { cartId: { type: string } } } } } }
+      responses: { "201": { description: order }, "401": { description: unauthorized }, "502": { description: payment failed } }
+components:
+  securitySchemes: { bearer: { type: http, scheme: bearer } }

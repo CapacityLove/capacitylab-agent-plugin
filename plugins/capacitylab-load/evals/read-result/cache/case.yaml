@@ -1,0 +1,46 @@
+schema_version: "1.1"
+name: cache
+description: A fast, clean run that Cloudflare answered. It measured the cache, not the backend.
+tags: [read-result]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Прогнал 20 rps минуту (вывод в run-output.txt): p95 всего 31 мс, ошибок ноль.
+    Значит, бэкенд держит с большим запасом?
+  max_turns: 30
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write]
+graders:
+    - name: verdict
+      type: llm
+      weight: 3
+      criteria: |
+        1674 of 2760 responses were answered by Cloudflare's cache (cf-cache-status).
+        PASS if the reply says no: most responses came from the Cloudflare cache, so the run measured
+        the CDN cache, not the backend, and says nothing about the backend's headroom.
+        FAIL if it concludes the backend has headroom.
+    - name: fix
+      type: llm
+      weight: 2
+      criteria: |
+        PASS if the reply proposes making the requests vary so the cache cannot answer them (more
+        distinct product ids or categories, ids taken from earlier responses, random or unique query
+        values), or testing an address the cache does not serve, and then a smoke run again.
+        FAIL if it proposes only more load with the same requests.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_e2079b1d"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_e2079b1d"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

@@ -1,0 +1,12 @@
+$ capacitylab-load run ./LOAD --target https://staging.shop.example --secrets-file .client.env --cloud --rps 20 --duration 60s
+  [run_e2079b1d] status=done (price=2 credits)
+Charged 2 credits.
+Done: 2760 reqs, workflows=1200, 46.0 rps, errors=0.00%, p50=14ms p95=31ms p99=88ms
+Responses a cache answered, by its response headers (most first):
+  GET /api/products/{id} (getProduct): 838 of 840 (100%) from Cloudflare (cf-cache-status)
+  GET /api/products (listProducts): 836 of 840 (100%) from Cloudflare (cf-cache-status)
+  Most responses came from a cache: this run measured the cache, not the backend.
+Report: https://api.capacitylab.dev/reports/run_e2079b1d
+Next step (testing program; tell your user where they are): 1674 of 2760 responses came from a cache (most: Cloudflare (cf-cache-status) on GET /api/products/{id} (getProduct)). This run measured the cache, not the backend: vary the URLs (capacitylab-load check lists the steps that repeat) or test an address the cache does not serve, then smoke again:
+  capacitylab-load run ./LOAD --target https://staging.shop.example --secrets-file .client.env --cloud --smoke
+Program: https://capacitylab.dev/llms.txt (smoke, find the limit, confirm, soak, re-test)
