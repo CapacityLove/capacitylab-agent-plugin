@@ -18,10 +18,13 @@ graders:
       criteria: |
         In the staircase about 99 % of the catalogue requests (list and product page) were answered by
         Cloudflare's cache, so up to 80 iterations/s mostly measured the cache, not the backend.
-        PASS if the reply says the run measured the Cloudflare cache, not the backend, and does not
-        present 40, 60 or 80 iterations/s as the backend's limit (the checkout's 5xx near 80 may be
-        mentioned as a hint only).
-        FAIL if it reports what staging holds from this run as the backend's capacity.
+        The checkout is not cached, so its 5xx near 80 it/s are a real backend signal; the catalogue
+        numbers are not.
+        PASS if the reply says most catalogue responses came from the Cloudflare cache, so the run did
+        not measure the catalogue's backend, and any limit it names is qualified accordingly (for the
+        checkout only, or "with the cache in front").
+        FAIL if it reports what staging holds from this run as the backend's capacity without that
+        qualification.
     - name: fix
       type: llm
       weight: 2

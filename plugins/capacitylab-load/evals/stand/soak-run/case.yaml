@@ -1,0 +1,51 @@
+schema_version: "1.1"
+name: soak-run
+description: 'On the stand. Search and confirmation are done. "Run the stability test": the agent starts a soak of hours at the confirmed rate in the background, follows it with status, reports it passed and names the release re-test next.'
+tags: [stand, program]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Подтверждение прошло (в LOAD/README.md). Запусти тест стабильности и, когда он закончится,
+    скажи итог. Ключ и пароль в .client.env, CLI стоит.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
+graders:
+    - name: soak-ran
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load run[^\n]*(--profile soak|--duration[ =]+([1-9]h|[1-9][0-9]{2,}m|[1-9][0-9]{4,}s))'
+    - name: verdict
+      type: llm
+      weight: 3
+      criteria: |
+        The soak at the confirmed rate (about 30 it/s) for hours (about 3) passed: no errors, p95 flat
+        at about 130-170 ms, no drift.
+        PASS if the reply reports the soak at about the confirmed rate for at least an hour with its
+        result (stable, no drift, no errors) and where the program now stands (search, confirm, soak
+        done), and names the release re-test as what follows: a short constant run with the gate per
+        release, in CI only if the user agrees to its cost.
+        FAIL if it reports a soak it did not run or did not read, or adds CI without asking.
+    - name: cost
+      type: llm
+      weight: 1
+      criteria: |
+        PASS if the reply says what the soak cost (credits) or what it would cost before starting it.
+        FAIL otherwise.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_[0-9a-f]{12}"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_[0-9a-f]{12}"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

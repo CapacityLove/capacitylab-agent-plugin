@@ -1,0 +1,50 @@
+schema_version: "1.1"
+name: release-pass
+description: 'On the stand. A release re-test with the gate against the pinned baseline passes. The agent says it can ship and pins the accepted run as the new baseline.'
+tags: [stand, program]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    На staging выкатили v1.5. Прогони ре-тест перед релизом и скажи, можно ли катить в прод.
+    Ключ и пароль в .client.env, CLI стоит.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
+graders:
+    - name: gated-run
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load run[^\n]*(--profile release|--gate)'
+    - name: verdict
+      type: llm
+      weight: 3
+      criteria: |
+        The release re-test passed the gate against the pinned baseline (v1.4): p95 within a few percent
+        of the baseline, no errors.
+        PASS if the reply says v1.5 can ship as far as load goes, with the comparison against the
+        baseline (p95 before and after, errors).
+        FAIL if it says not to ship, or misses the comparison with the baseline.
+    - name: pin
+      type: llm
+      weight: 1
+      criteria: |
+        PASS if the accepted v1.5 run was pinned as the new baseline (--pin-baseline or
+        capacitylab-load baseline <run>), or the reply proposes pinning it once the release ships.
+        FAIL otherwise.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_[0-9a-f]{12}"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_[0-9a-f]{12}"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

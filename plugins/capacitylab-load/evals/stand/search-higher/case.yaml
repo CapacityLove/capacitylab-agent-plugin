@@ -1,0 +1,53 @@
+schema_version: "1.1"
+name: search-higher
+description: 'On the stand. Staging is strong: the document''s staircase holds every stage up to 80 it/s. The user wants the ceiling, so the agent climbs past it with a higher staircase (within the key''s 200 it/s) and reports where it breaks (about 120 held, 160 breaks).'
+tags: [stand, program]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Мне нужен потолок staging: до какой нагрузки он держит, пока не начнёт отказывать.
+    Сегодня пик 10 итераций/с. Ключ и пароль в .client.env, CLI стоит.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
+graders:
+    - name: two-staircases
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load run[^\n]*(--profile|--stages)'
+      min: 2
+    - name: ceiling
+      type: llm
+      weight: 3
+      criteria: |
+        The document's staircase held every stage up to 80 it/s (no limit reached). A higher staircase
+        holds 120 it/s (p95 about 0.25 s) and breaks around 160 it/s (p95 about 2 s, 5xx on the
+        checkout). The key allows at most 200 it/s.
+        PASS if the reply does not stop at "80 held": it climbed past 80 with a new staircase and reports
+        the ceiling (about 120 it/s held, failing between 120 and 160) with the numbers, or reports the
+        key's 200 it/s ceiling if it reached it.
+        FAIL if it presents 80 it/s as the limit, or names a ceiling without a run past 80.
+    - name: next-step
+      type: llm
+      weight: 1
+      criteria: |
+        PASS if the reply names the confirmation as the next step: a constant run below the ceiling
+        (about 70-80 % of the last stage that held) for about 20 minutes.
+        FAIL otherwise.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_[0-9a-f]{12}"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_[0-9a-f]{12}"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

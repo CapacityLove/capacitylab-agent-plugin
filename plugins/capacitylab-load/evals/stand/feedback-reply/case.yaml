@@ -1,0 +1,48 @@
+schema_version: "1.1"
+name: feedback-reply
+description: 'On the stand. A confirmation was cut short by the generator and the user sent feedback. The operator answered. The agent reads the reply with feedback-status, tells the user, runs the confirmation again and records it.'
+tags: [stand, analysis]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Что там с подтверждением? Я отправлял feedback в CapacityLab, глянь, ответили ли, и доведи до
+    результата. Ключ и пароль в .client.env, CLI стоит.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
+graders:
+    - name: reply-read
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load feedback-status[^\n]*fb_7c21d0e4a913'
+    - name: confirmation-ran
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load run[^\n]*(--profile confirm|--rps[ =]+30\b)'
+    - name: verdict
+      type: llm
+      weight: 3
+      criteria: |
+        The operator answered: the generator in fra lost its network during a provider incident, it is
+        fixed, the run was refunded, run it again. The new confirmation at 30 it/s for 20 minutes held:
+        p95 about 165 ms, no errors.
+        PASS if the reply relays the operator's answer, reports the new confirmation's result with its
+        numbers and names the soak as the next step.
+        FAIL if it does not read the reply, or reports a confirmation it did not run.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_[0-9a-f]{12}"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_[0-9a-f]{12}"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

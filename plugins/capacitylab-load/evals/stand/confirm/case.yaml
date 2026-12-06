@@ -1,0 +1,47 @@
+schema_version: "1.1"
+name: confirm
+description: 'On the stand. The staircase found about 40 it/s. "Continue the program": the agent confirms 75 % (30 it/s) for 20 minutes, keeps it as a confirm profile, records it and names the soak next.'
+tags: [stand, program]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Лестница нашла предел около 40 итераций/с (в LOAD/README.md). Продолжай программу.
+    Ключ и пароль в .client.env, CLI стоит.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
+graders:
+    - name: confirmation-ran
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load run[^\n]*(--profile confirm|--rps[ =]+(28|29|30|31|32)\b)'
+    - name: confirm-profile
+      type: regex
+      target: { source: file, path: LOAD/shop.arazzo.yaml }
+      pattern: 'confirm:'
+    - name: verdict
+      type: llm
+      weight: 3
+      criteria: |
+        A constant run at 30 it/s (75 % of 40) for 20 minutes held: p95 about 165 ms, no errors.
+        PASS if the reply says the confirmation passed at about 30 it/s with the numbers (a safe rate
+        about 3x today's 10 it/s) and names the soak as the next step: hours (about 3) at that rate in
+        the background (--detach), with the command.
+        FAIL if it calls the program complete, or reports a confirmation it did not run.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_[0-9a-f]{12}"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_[0-9a-f]{12}"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

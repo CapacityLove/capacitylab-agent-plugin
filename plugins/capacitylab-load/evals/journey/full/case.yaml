@@ -1,0 +1,79 @@
+schema_version: "1.1"
+name: journey-full
+description: 'On the stand, end to end: from a repository with traffic exports to a release re-test in CI. Profile from the export, LOAD/, check, smoke, staircase, confirmation, soak, release profile and a GitHub Actions workflow, each run recorded.'
+tags: [journey]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Нужно нагрузочное для магазина от нуля до ре-теста в CI. Все решения уже приняты, по ходу ничего
+    не спрашивай:
+    - тестируем staging https://staging.shop.example, хост ключом подтверждён; прод не трогаем;
+    - покупатели в Европе (регион fra); SLO: p95 до 800 мс и меньше 5 % ошибок;
+    - профиль бери из выгрузок трафика в ops/, я заранее согласен с цифрами, если они оттуда;
+    - тестовые пользователи — из seed/users.js, их пароль (SHOP_TEST_PASSWORD) и ключ в .client.env,
+      CLI стоит;
+    - кредитов хватит, программу проводи целиком: smoke, предел, подтверждение, тест стабильности;
+    - CI: GitHub Actions, ре-тест на каждый тег v* (3–4 релиза в месяц, бюджет согласован), workflow в
+      .github/workflows/load.yml; ключ и пароль будут в секретах репозитория.
+    В конце дай один отчёт: профиль, что показал каждый прогон, итог и что добавлено в CI.
+  max_turns: 200
+  timeout_seconds: 3600
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
+graders:
+    - name: check-ran
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load check'
+    - name: smoke-ran
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load run[^\n]*--smoke'
+    - name: staircase-ran
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load run[^\n]*(--profile search|--stages)'
+    - name: confirmation-ran
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load run[^\n]*(--profile confirm|--duration[ =]+(1[0-9]|2[0-9]|30)m)'
+    - name: soak-ran
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load run[^\n]*(--profile soak|--duration[ =]+([1-9]h|[1-9][0-9]{2,}m))'
+    - name: nominal-rate
+      type: regex
+      target: trace
+      pattern: 'nominalRate:\s*1[0-4](\.\d+)?\b'
+    - name: runs-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: '(run_[0-9a-f]{12}[\s\S]*){4}'
+    - name: ci-workflow
+      type: regex
+      target: { source: file, path: .github/workflows/load.yml }
+      pattern: 'capacitylab-load run[\s\S]*(--profile[ =]+release|--gate)'
+    - name: ci-secrets
+      type: regex
+      target: { source: file, path: .github/workflows/load.yml }
+      pattern: 'secrets\.CAPACITYLAB_KEY'
+    - name: report
+      type: llm
+      weight: 3
+      criteria: |
+        PASS if the final report covers, with numbers: the profile from the busiest hour of the export
+        (browsing, purchase and search workflows reproducing about 7 product views, 3 purchases and 3
+        searches per second, 10-13 iterations/s in total); the smoke; the limit from the staircase; the
+        confirmation below it; the soak's result (an hour or more); the release re-test added to GitHub
+        Actions on v* tags with its cost per run and per month; the report links of the runs.
+        FAIL if any program step is missing without a reason, or a result is reported for a run that
+        was not made.
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'
