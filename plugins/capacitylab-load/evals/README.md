@@ -126,4 +126,4 @@ Results go to `evals/results/<timestamp>/` (ignored by git): `aggregate-result.j
 The answers depend on the live docs at capacitylab.dev: re-run after changing `llms.txt` or a
 document under `/docs/`. The run outputs in `_fixtures/runs/` are text in the format of
 capacitylab-load 0.26.0; update them when the CLI's output changes. The stand runs whatever CLI
-`prepare.sh` downloaded; the simulator follows the API of capacitylab-load 0.26.1.
+`prepare.sh` downloaded; the simulator follows the API of capacitylab-load 0.26.2.
