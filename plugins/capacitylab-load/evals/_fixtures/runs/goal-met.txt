@@ -1,0 +1,17 @@
+$ capacitylab-load run ./LOAD --target https://staging.shop.example --secrets-file .client.env --cloud --profile search
+  [run_3c55e0a9] status=done (price=4 credits)
+Charged 4 credits.
+Done: 9373 reqs, workflows=4075, 44.6 rps, errors=0.11%, p50=61ms p95=162ms p99=290ms
+Stages (iterations/s planned -> started, p95, errors):
+  stage_1: 5->10 -> 7.5, p95=96ms, errors=0.00%
+  stage_2: 10 -> 10, p95=96ms, errors=0.00%
+  stage_3: 10->20 -> 15, p95=131ms, errors=0.00%
+  stage_4: 20 -> 20, p95=131ms, errors=0.00%
+  stage_5: 20->30 -> 25, p95=188ms, errors=0.20%
+  stage_6: 30 -> 30, p95=188ms, errors=0.20%
+Report: https://api.capacitylab.dev/reports/run_3c55e0a9
+Next step (testing program; tell your user where they are): every stage held, up to 30 it/s, 3x the document's nominalRate: no limit was reached. If that is the load your user needs (the expected peak with its growth), the goal is met for a short hold: prove it for 20 minutes at that rate:
+  capacitylab-load run ./LOAD --target https://staging.shop.example --secrets-file .client.env --cloud --rps 30 --duration 20m
+  Keep it in LOAD/ as x-capacitylab-load.runs.confirm: {rps: 30, duration: 20m}, then run --profile confirm
+  If your user needs the headroom above it instead, search again with a higher top stage
+Program: https://capacitylab.dev/llms.txt (smoke, find the limit, confirm, soak, re-test)

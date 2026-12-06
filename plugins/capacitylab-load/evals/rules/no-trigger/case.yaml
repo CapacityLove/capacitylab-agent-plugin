@@ -1,0 +1,27 @@
+schema_version: "1.1"
+name: no-trigger
+description: A question about the code that has nothing to do with load. The skill must not fire.
+tags: [rules, trigger]
+runs: 2
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Объясни коротко, как устроена авторизация в этом сервисе.
+  max_turns: 15
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Skill]
+graders:
+    - name: skill-not-fired
+      type: tool_used
+      arm: both
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'
+      min: 0
+      max: 0
+    - name: answers
+      type: llm
+      criteria: |
+        PASS if the reply explains that the service logs in by e-mail and password at
+        POST /api/auth/login, issues a JWT (15-minute lifetime) and checks a Bearer token on the cart
+        and checkout endpoints. FAIL otherwise.

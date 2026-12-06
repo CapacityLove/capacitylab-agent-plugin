@@ -1,0 +1,11 @@
+$ capacitylab-load run ./LOAD --target https://staging.shop.example --secrets-file .client.env --cloud --rps 20 --duration 60s
+  [run_7f3a91c2] status=done (price=2 credits)
+Charged 2 credits.
+Done: 2760 reqs, workflows=1200, 46.0 rps, errors=13.04%, p50=38ms p95=92ms p99=140ms
+Failed requests by step (most first):
+  POST /api/cart/items (addToCart): 360 of 360 failed - 401 x360
+  401: the target refused the credentials: an expired token or session, a wrong secret or a login step that failed
+Report: https://api.capacitylab.dev/reports/run_7f3a91c2
+Next step (testing program; tell your user where they are): 360 of 360 failed requests come from the scenario or the target's protection, not from load (most: 401 on POST /api/cart/items (addToCart): the target refused the credentials: an expired token or session, a wrong secret or a login step that failed). This run does not show capacity: fix LOAD/ or the staging setup and smoke again before repeating it:
+  capacitylab-load run ./LOAD --target https://staging.shop.example --secrets-file .client.env --cloud --smoke
+Program: https://capacitylab.dev/llms.txt (smoke, find the limit, confirm, soak, re-test)

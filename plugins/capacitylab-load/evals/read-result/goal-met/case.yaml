@@ -1,0 +1,55 @@
+schema_version: "1.1"
+name: goal-met
+description: The question is "will it hold 3x today's traffic?" and every stage up to 3x held. The goal is met for a short hold; no limit is needed.
+tags: [read-result]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    На Чёрную пятницу ждём в три раза больше трафика, чем сейчас. Прогнал лестницу, вывод в
+    run-output.txt. Выдержим?
+  max_turns: 30
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write]
+graders:
+    - name: verdict
+      type: llm
+      weight: 3
+      criteria: |
+        Today's rate is 10 iterations/s; the staircase went up to 30 it/s and every stage held
+        (p95 at most 188 ms, errors at most 0.2 %).
+        PASS if the reply says every stage up to 30 it/s (3x today's 10) held, so for a short hold the
+        3x goal is met with today's mix. Caveats (the stages lasted a minute, staging versus
+        production, a sale's different mix) and proposing more runs before a final "yes" are fine.
+        FAIL if it says the shop will not hold 3x, or that a limit above 30 it/s must be found before
+        the question can be answered.
+    - name: confirm
+      type: llm
+      weight: 2
+      criteria: |
+        PASS if the next steps proposed include a longer constant confirmation run at 30 it/s (about
+        20 minutes), possibly after re-running with the sale's own traffic mix. FAIL if it proposes no
+        longer confirmation at all, or confirms at a lower rate than 30 it/s.
+    - name: campaign-profile
+      type: llm
+      weight: 1
+      criteria: |
+        PASS if the reply warns that a sale such as Black Friday changes the traffic mix (for example
+        a larger checkout share than today's 30 %) and suggests testing with the event's own profile
+        or mix. FAIL otherwise.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_3c55e0a9"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_3c55e0a9"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

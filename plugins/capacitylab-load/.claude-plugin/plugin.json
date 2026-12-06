@@ -1,6 +1,6 @@
 {
   "name": "capacitylab-load",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Load testing and capacity planning with CapacityLab: points your agent at the current docs and the capacitylab-load CLI.",
   "author": { "name": "CapacityLab", "url": "https://capacitylab.dev" },
   "homepage": "https://capacitylab.dev",

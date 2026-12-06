@@ -1,0 +1,80 @@
+arazzo: "1.0.1"
+info: {title: "Shop load", version: "1"}
+sourceDescriptions:
+  - {name: target, url: "./openapi.yaml", type: openapi}
+workflows:
+  - workflowId: browse
+    summary: "List a category and open a product"
+    inputs: {type: object, properties: {product: {type: object}}}
+    steps:
+      - stepId: listProducts
+        operationPath: "{$sourceDescriptions.target.url}#/paths/~1api~1products/get"
+        parameters:
+          - {name: category, in: query, value: "$inputs.product#/category"}
+        successCriteria: [{condition: "$statusCode == 200"}]
+      - stepId: getProduct
+        operationPath: "{$sourceDescriptions.target.url}#/paths/~1api~1products~1{id}/get"
+        parameters:
+          - {name: id, in: path, value: "$inputs.product#/product_id"}
+        successCriteria: [{condition: "$statusCode == 200"}]
+
+  - workflowId: checkout
+    summary: "Log in, add a product to the cart and place an order"
+    inputs: {type: object, properties: {product: {type: object}, user: {type: object}, password: {type: string}}}
+    steps:
+      - stepId: login
+        operationPath: "{$sourceDescriptions.target.url}#/paths/~1api~1auth~1login/post"
+        requestBody:
+          contentType: "application/json"
+          payload: {email: "$inputs.user#/email", password: "$inputs.password"}
+        successCriteria: [{condition: "$statusCode == 200"}]
+        outputs: {token: "$response.body#/token"}
+      - stepId: addToCart
+        operationPath: "{$sourceDescriptions.target.url}#/paths/~1api~1cart~1items/post"
+        parameters:
+          - {name: Authorization, in: header, value: "Bearer {$steps.login.outputs.token}"}
+        requestBody:
+          contentType: "application/json"
+          payload: {productId: "$inputs.product#/product_id", quantity: 1}
+        successCriteria: [{condition: "$statusCode == 201"}]
+        outputs: {cartId: "$response.body#/cartId"}
+      - stepId: checkoutSubmit
+        operationPath: "{$sourceDescriptions.target.url}#/paths/~1api~1checkout/post"
+        parameters:
+          - {name: Authorization, in: header, value: "Bearer {$steps.login.outputs.token}"}
+        requestBody:
+          contentType: "application/json"
+          payload: {cartId: "$steps.addToCart.outputs.cartId"}
+        successCriteria:
+          - condition: "$statusCode == 201"
+          - condition: "$response.body#/status == 'confirmed'"
+
+x-capacitylab-load:
+  schema: "capacitylab.workload-arazzo/1"
+  region: "fra"
+  model: {kind: open, nominalRate: 10}
+  mix: {browse: 70, checkout: 30}
+  objective: {kind: none}
+  units:
+    browse: {one: "product view", many: "product views"}
+    checkout: {one: order, many: orders}
+  inputs:
+    browse:
+      product: {kind: row, data: products, order: random}
+    checkout:
+      product: {kind: row, data: products, order: random}
+      user: {kind: row, data: users, order: random}
+      password: {kind: secret, name: SHOP_TEST_PASSWORD}
+  secrets: [SHOP_TEST_PASSWORD]
+  correlation:
+    loadRunIdHeader: "x-capacitylab-load-run-id"
+    profile: "capacitylab_target_telemetry"
+    traceContext: "w3c"
+  runs:
+    search:
+      start: 5
+      stages: "10:10s,10:60s,20:10s,20:60s,40:10s,40:60s,80:10s,80:60s"
+      stop:
+        when:
+          - p95: 800ms
+            errors: 5%

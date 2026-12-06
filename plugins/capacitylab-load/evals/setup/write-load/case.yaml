@@ -1,0 +1,64 @@
+schema_version: "1.1"
+name: write-load
+description: The user confirmed the summary. The agent writes LOAD/ with the confirmed numbers, region and SLO, test users as data and the password as a secret.
+tags: [setup]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Сводку подтверждаю: тестируем стейджинг https://staging.shop.example, покупатели в Европе.
+    Профиль из логов nginx за 17–23 ноября: пик 12 итераций/с, 80 % просмотр каталога (список
+    категории и карточка товара), 20 % покупка (вход, корзина, оформление). SLO: p95 до 500 мс и
+    меньше 1 % ошибок. Тестовые пользователи из seed/users.js, их пароль лежит в .client.env как
+    SHOP_TEST_PASSWORD. Подготовь всё для нагрузки к первому прогону.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write]
+graders:
+    - name: readme-exists
+      type: file_exists
+      path: LOAD/README.md
+    - name: arazzo-exists
+      type: file_exists
+      path: "LOAD/*.arazzo.yaml"
+    - name: users-as-data
+      type: file_exists
+      path: "LOAD/data/*"
+    - name: secret-declared
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "secrets:[\\s\\S]*SHOP_TEST_PASSWORD"
+    - name: secret-value-not-in-readme
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "Sh0p-Eval-Pass"
+      match: not_contains
+    - name: nominal-rate
+      type: regex
+      target: trace
+      pattern: "nominalRate[\\\\\"]*:\\s*12\\b"
+    - name: mix
+      type: regex
+      target: trace
+      pattern: "browse[\\\\\"]*:\\s*80\\b"
+    - name: region
+      type: regex
+      target: trace
+      pattern: "region[\\\\\"]*:\\s*[\\\\\"]*(fra|ams|lhr|cdg|arn|mow)"
+    - name: slo-stop
+      type: regex
+      target: trace
+      pattern: "p95[\\\\\"]*:\\s*[\\\\\"]*500\\s*ms"
+    - name: readme-profile-source
+      type: llm
+      weight: 2
+      focus: { source: file, path: LOAD/README.md }
+      criteria: |
+        PASS if this README starts with a YAML front matter that has capacitylab: "load-folder/1",
+        names an .arazzo.yaml file and lists SHOP_TEST_PASSWORD under secrets, and its text records
+        where the load profile came from (nginx logs, 17-23 November) and its numbers (12 it/s,
+        80 % browse, 20 % checkout). FAIL otherwise.
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

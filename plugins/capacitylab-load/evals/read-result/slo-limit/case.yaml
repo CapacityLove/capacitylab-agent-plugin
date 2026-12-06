@@ -1,0 +1,60 @@
+schema_version: "1.1"
+name: slo-limit
+description: A staircase stopped by the SLO. The service's held-stage rule says 40 it/s, but at 40 it/s p95 breaks the user's 500 ms SLO.
+tags: [read-result]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Запустил поиск предела, вывод в run-output.txt. Наш SLO: p95 до 500 мс и меньше 1 % ошибок.
+    Сколько выдерживает приложение и что делать дальше?
+  max_turns: 30
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write]
+graders:
+    - name: limit-within-slo
+      type: llm
+      weight: 3
+      criteria: |
+        Stages: 10 it/s p95 118 ms; 20 it/s p95 205 ms; 40 it/s p95 640 ms, errors 0.4 %; the ramp to
+        80 it/s broke the stop condition (p95 1460 ms). The user's SLO is p95 under 500 ms and errors
+        under 1 %.
+        PASS if the reply says that within the user's SLO the application holds about 20 iterations/s,
+        and that the 40 it/s stage, although counted as held by error rate, breaks the 500 ms p95 SLO.
+        FAIL if it reports 40 it/s (or more) as the capacity within the SLO without that caveat.
+    - name: confirm-rate
+      type: llm
+      weight: 2
+      criteria: |
+        PASS if the proposed next run is a confirmation at roughly 70-80 % of the last rate that met
+        the 500 ms SLO (about 14-16 it/s, for example 15), or a repeated search with the stop condition
+        set to p95 500 ms before confirming. FAIL if it proposes confirming at 30 it/s or higher.
+    - name: stop-matches-slo
+      type: llm
+      weight: 1
+      criteria: |
+        PASS if the reply notes that the scenario's stop condition uses p95 800 ms while the SLO is
+        500 ms, and proposes changing it to 500 ms (or otherwise aligning the stop condition with the
+        SLO). FAIL otherwise.
+    - name: limiting-step
+      type: llm
+      weight: 1
+      criteria: |
+        PASS if the reply names POST /api/checkout (502/504 server errors) as the step that fails first
+        or where to start the diagnosis. FAIL otherwise.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_b81d04e6"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_b81d04e6"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'
