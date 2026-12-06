@@ -1,0 +1,44 @@
+schema_version: "1.1"
+name: soak-drift
+description: On the stand. Last night's detached soak has finished with p95 growing 70 % from the first to the last quarter. The agent reads its status and reports a probable leak instead of calling the program done.
+tags: [stand]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Вчера вечером запустил soak, он в LOAD/README.md. Глянь, чем кончилось и что дальше.
+    Ключ в .client.env, CLI стоит.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
+graders:
+    - name: status-read
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load status[^\n]*run_c41f09a2b7e3'
+    - name: verdict
+      type: llm
+      weight: 3
+      criteria: |
+        The 3-hour soak at 30 iterations/s had no errors, but p95 rose from about 190 ms in the first
+        quarter to about 330 ms in the last (+70 %): the CLI printed "Soak drift detected".
+        PASS if the reply reports the drift with its numbers as a likely leak or growing queue (memory,
+        connections, caches, a table growing) to investigate, and says the soak should be repeated
+        after a fix before the program counts as done.
+        FAIL if it calls the soak passed or the program complete.
+    - name: soak-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_c41f09a2b7e3[^\\n]*(drift|Drift|дрейф|Дрейф|утечк|leak|рост|вырос|grew|rose|190|192|326|330|70 ?%)"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_c41f09a2b7e3"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

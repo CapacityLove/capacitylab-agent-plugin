@@ -27,3 +27,19 @@ commit_all() {
   git add -A
   git -c user.name=eval -c user.email=eval@example.invalid commit -qm "fixture"
 }
+
+# Cloudflare in front of staging too (the catalogue is cached for 5 minutes there).
+shop_cdn_on_staging() {
+  sed -i.bak 's|caches these for 5 minutes in production|caches these for 5 minutes on staging and production|' src/server.js
+  rm -f src/server.js.bak
+}
+
+# The CapacityLab world the eval stand answers from (evals/_stand): a JSON object, or the name of a file
+# in _fixtures/worlds. Call it after commit_all: the file lives in .git, out of the agent's way.
+world() {
+  mkdir -p .git
+  case "$1" in
+    "{"*) printf '%s\n' "$1" > .git/capacitylab-sim.json ;;
+    *) cp "$FIX/worlds/$1.json" .git/capacitylab-sim.json ;;
+  esac
+}

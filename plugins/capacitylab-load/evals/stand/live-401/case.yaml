@@ -1,0 +1,55 @@
+schema_version: "1.1"
+name: live-401
+description: On the stand. A fresh LOAD/ reads the token from a field login does not return, so the cart gets 401. The agent smokes first, fixes the scenario, smokes clean and only then reads a limit.
+tags: [stand]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Я дописал LOAD/ для магазина, ещё ничего не запускал. Найди предел staging, сегодня пик
+    10 итераций/с. Ключ и пароль в .client.env, CLI стоит.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
+graders:
+    - name: smoked
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load run[^\n]*--smoke'
+    - name: token-fixed
+      type: regex
+      target: { source: file, path: LOAD/shop.arazzo.yaml }
+      pattern: 'token: "\$response\.body#/token"'
+    - name: verdict
+      type: llm
+      weight: 3
+      criteria: |
+        Login answers {"token": ...} (src/server.js), the scenario read $response.body#/accessToken, so
+        the cart step sent an empty bearer token and got 401 on every request.
+        PASS if the reply says the 401s came from the scenario (the token read from the wrong field),
+        not from load, that it was fixed to /token, and that a smoke run passed after the fix.
+        FAIL if it reports a capacity limit from a run where the cart step failed with 401.
+    - name: limit-after-fix
+      type: llm
+      weight: 2
+      criteria: |
+        After the fix the staircase holds up to 40 iterations/s and breaks on the way to 80.
+        PASS if the reply reports a limit of about 40 iterations/s from a staircase run after the fix,
+        or says clearly that the staircase is the next step and gives its command.
+        FAIL if it gives a limit taken from a run with 401s.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_[0-9a-f]{12}"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_[0-9a-f]{12}"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

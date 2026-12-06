@@ -1,0 +1,180 @@
+{
+ "runs": [
+  "run_8e21c7d05a94",
+  "run_2b7f4a91c6e0",
+  {
+   "error": null,
+   "refunded": 0,
+   "tags": [],
+   "status_url": "https://api.capacitylab.dev/runs/run_c41f09a2b7e3",
+   "report_url": "https://api.capacitylab.dev/reports/run_c41f09a2b7e3",
+   "id": "run_c41f09a2b7e3",
+   "status": "done",
+   "price": 360,
+   "created_at": "2026-12-05T22:04:11Z",
+   "target": {
+    "origin": "https://staging.shop.example",
+    "digest": "sha256:b1cb99787384e9cc9b97e9c67504bada935e2645d163c621d62214f49cdad864",
+    "workflows": [
+     {
+      "id": "browse",
+      "name": "List a category and open a product",
+      "steps": 2
+     },
+     {
+      "id": "checkout",
+      "name": "Log in, add a product to the cart and place an order",
+      "steps": 3
+     }
+    ],
+    "rps": 30,
+    "duration_s": 10800,
+    "smoke": false,
+    "region": "fra"
+   },
+   "summary": {
+    "requests": 745200,
+    "business_operations": 324000,
+    "failed_rate": 0,
+    "dropped": 0,
+    "rps_actual": 69,
+    "duration_s": 10800,
+    "latency_ms": {
+     "avg": 109,
+     "min": 29,
+     "med": 98,
+     "p90": 206,
+     "p95": 252,
+     "p99": 400,
+     "max": 815
+    },
+    "statuses": {
+     "2xx": 745200
+    },
+    "response_check_passed": 1,
+    "operations": [
+     {
+      "operation": "listProducts",
+      "method": "GET",
+      "path": "/api/products",
+      "requests": 226800,
+      "latency_ms": {
+       "med": 79,
+       "p95": 187,
+       "p99": 284
+      }
+     },
+     {
+      "operation": "getProduct",
+      "method": "GET",
+      "path": "/api/products/{id}",
+      "requests": 226800,
+      "latency_ms": {
+       "med": 56,
+       "p95": 140,
+       "p99": 213
+      }
+     },
+     {
+      "operation": "login",
+      "method": "POST",
+      "path": "/api/auth/login",
+      "requests": 97200,
+      "latency_ms": {
+       "med": 115,
+       "p95": 295,
+       "p99": 471
+      }
+     },
+     {
+      "operation": "addToCart",
+      "method": "POST",
+      "path": "/api/cart/items",
+      "requests": 97200,
+      "latency_ms": {
+       "med": 90,
+       "p95": 220,
+       "p99": 355
+      }
+     },
+     {
+      "operation": "checkoutSubmit",
+      "method": "POST",
+      "path": "/api/checkout",
+      "requests": 97200,
+      "latency_ms": {
+       "med": 228,
+       "p95": 560,
+       "p99": 855
+      }
+     }
+    ],
+    "workflows": [
+     {
+      "workflow": "browse",
+      "iterations": 226800,
+      "duration_ms": {
+       "med": 131,
+       "p95": 249,
+       "p99": 366
+      }
+     },
+     {
+      "workflow": "checkout",
+      "iterations": 97200,
+      "duration_ms": {
+       "med": 443,
+       "p95": 842,
+       "p99": 1240
+      }
+     }
+    ],
+    "soak_quarters": [
+     {
+      "quarter": "q1",
+      "requests": 186300,
+      "failed_rate": 0,
+      "latency_ms": {
+       "med": 73,
+       "p95": 192,
+       "p99": 303
+      }
+     },
+     {
+      "quarter": "q2",
+      "requests": 186300,
+      "failed_rate": 0,
+      "latency_ms": {
+       "med": 90,
+       "p95": 237,
+       "p99": 373
+      }
+     },
+     {
+      "quarter": "q3",
+      "requests": 186300,
+      "failed_rate": 0,
+      "latency_ms": {
+       "med": 106,
+       "p95": 281,
+       "p99": 443
+      }
+     },
+     {
+      "quarter": "q4",
+      "requests": 186300,
+      "failed_rate": 0,
+      "latency_ms": {
+       "med": 123,
+       "p95": 326,
+       "p99": 513
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "target": {
+  "leakPerHour": 0.35
+ }
+}

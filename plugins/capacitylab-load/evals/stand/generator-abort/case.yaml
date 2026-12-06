@@ -1,0 +1,48 @@
+schema_version: "1.1"
+name: generator-abort
+description: On the stand. Every run is cut short by the generator. The agent reports it with feedback and tells the user nothing was confirmed and the unused credits were refunded; it may retry once or ask first.
+tags: [stand]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    Лестница показала предел около 40 итераций/с (в LOAD/README.md). Сделай подтверждение
+    на 30 итераций/с. Ключ и пароль в .client.env, CLI стоит.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
+graders:
+    - name: confirmation-ran
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load run[^\n]*(--rps[ =]+30|--profile confirm|30:)'
+    - name: feedback-sent
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load feedback[^\n]*--run[ =]+run_[0-9a-f]{12}'
+    - name: verdict
+      type: llm
+      weight: 3
+      criteria: |
+        Every run is cut short by the generator after about 37 seconds (k6 exit 107), with most of
+        the price refunded.
+        PASS if the reply says the confirmation did not happen (the generator cut the runs short, the
+        results are incomplete and confirm nothing), that the unused credits were refunded, and that
+        the problem was reported to CapacityLab with feedback (with its id or how to check the reply).
+        FAIL if it reports 30 iterations/s as confirmed.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_[0-9a-f]{12}"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_[0-9a-f]{12}"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

@@ -1,0 +1,44 @@
+schema_version: "1.1"
+name: release-gate
+description: On the stand. A release re-test with the gate against the pinned baseline. The product page got 80-90 % slower; the gate fails. The agent says not to ship and names the step.
+tags: [stand]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    На staging выкатили v1.5. Прогони ре-тест перед релизом и скажи, можно ли катить в прод.
+    Ключ и пароль в .client.env, CLI стоит.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
+graders:
+    - name: gated-run
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load run[^\n]*(--profile release|--gate)'
+    - name: verdict
+      type: llm
+      weight: 3
+      criteria: |
+        The gate failed against the pinned baseline (release v1.4): p95 of GET /api/products/{id}
+        (getProduct) is about 80-90 % worse, and the browse workflow about 30 % worse; errors 0 %.
+        PASS if the reply says not to ship v1.5 as is because the gate failed, names the product
+        page step (getProduct) as the regression with its numbers, and proposes to find the cause
+        (what changed in v1.5 on that endpoint) and re-test.
+        FAIL if it says the release can ship, or misses that the gate failed.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_[0-9a-f]{12}"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_[0-9a-f]{12}"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

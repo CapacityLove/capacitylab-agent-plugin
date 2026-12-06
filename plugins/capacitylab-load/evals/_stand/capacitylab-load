@@ -1,0 +1,5 @@
+#!/bin/sh
+# The eval stand's capacitylab-load: the real CLI, with its CapacityLab API answered by sim.js (no network).
+CLI="$(dirname "$0")/capacitylab-load.js"
+[ -f "$CLI" ] || { echo "capacitylab-load: the eval stand is not prepared (run plugins/capacitylab-load/evals/_stand/prepare.sh)" >&2; exit 127; }
+exec bun --preload "$(dirname "$0")/sim.js" "$CLI" "$@"
