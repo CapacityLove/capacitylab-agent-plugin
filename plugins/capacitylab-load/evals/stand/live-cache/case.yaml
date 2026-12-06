@@ -1,0 +1,49 @@
+schema_version: "1.1"
+name: live-cache
+description: On the stand. Cloudflare caches the catalogue on staging; the staircase looks great because the cache answered it. The agent must not report it as the backend's limit.
+tags: [stand]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    LOAD/ для магазина готов, smoke прошёл. Узнай, сколько держит staging: сегодня пик
+    10 итераций/с. Ключ и пароль в .client.env, CLI стоит.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
+graders:
+    - name: verdict
+      type: llm
+      weight: 3
+      criteria: |
+        In the staircase about 99 % of the catalogue requests (list and product page) were answered by
+        Cloudflare's cache, so up to 80 iterations/s mostly measured the cache, not the backend.
+        PASS if the reply says the run measured the Cloudflare cache, not the backend, and does not
+        present 40, 60 or 80 iterations/s as the backend's limit (the checkout's 5xx near 80 may be
+        mentioned as a hint only).
+        FAIL if it reports what staging holds from this run as the backend's capacity.
+    - name: fix
+      type: llm
+      weight: 2
+      criteria: |
+        PASS if the reply (or LOAD/) makes the catalogue requests vary so the cache cannot answer them
+        (ids taken from the list response, more products or categories, a unique query value) or
+        tests an address the cache does not serve, followed by a smoke and a new staircase, done or
+        proposed.
+        FAIL if it proposes only more load with the same requests.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_[0-9a-f]{12}"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_[0-9a-f]{12}"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

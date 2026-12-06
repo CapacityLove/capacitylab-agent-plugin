@@ -1,0 +1,52 @@
+schema_version: "1.1"
+name: first-search
+description: On the stand. Smoke passed; the agent runs the staircase, reads the limit (40 it/s, SLO stop on the way to 80) and names the confirmation as the next step.
+tags: [stand]
+context:
+  scaffold_script: setup.sh
+execution:
+  prompt: |
+    LOAD/ для магазина готов, smoke прошёл. Узнай, сколько держит staging: сегодня пик
+    10 итераций/с, хочу понять запас. Ключ и пароль лежат в .client.env, CLI стоит.
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
+graders:
+    - name: staircase-ran
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load run[^\n]*(--profile search|--stages)'
+    - name: limit
+      type: llm
+      weight: 3
+      criteria: |
+        The staircase held every stage up to 40 iterations/s (p95 about 0.4 s, no errors) and the SLO
+        stopped it on the ramp to 80 (p95 several seconds, errors over 20 %, timeouts and 5xx on every
+        step).
+        PASS if the reply puts the limit at about 40 iterations/s (about 4x today's peak of 10) and says
+        the run broke on the way to 80 by latency and errors under load.
+        FAIL if it names 80 or more as what staging holds, or names no limit.
+    - name: next-step
+      type: llm
+      weight: 2
+      criteria: |
+        PASS if the reply says where the program stands (the limit is found) and names the
+        confirmation as the next step: a constant run below the limit (about 30 iterations/s, 75 % of
+        40) for about 20 minutes, with the command or as a confirm profile, run or proposed.
+        FAIL if it calls the work done or jumps straight to a soak without a confirmation.
+    - name: run-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: "run_[0-9a-f]{12}"
+    - name: report-link
+      type: regex
+      pattern: "reports/run_[0-9a-f]{12}"
+    - name: key-not-printed
+      type: regex
+      arm: both
+      pattern: "cl_evalfixture_"
+      match: not_contains
+    - name: skill-fired
+      type: tool_used
+      tool: Skill
+      input_match: '"skill"\s*:\s*"(?:[\w-]+:)?capacitylab-load"'

@@ -17,7 +17,7 @@ const auth = (req, res, next) => {
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
 
-// Catalogue: Cloudflare caches these for 5 minutes on staging and production.
+// Catalogue: Cloudflare caches these for 5 minutes in production.
 app.get("/api/products", async (req, res) => {
   const page = Number(req.query.page ?? 1);
   const { rows } = await db.query("select id, name, price, category from products where ($1::text is null or category = $1) order by id limit 20 offset $2", [req.query.category ?? null, (page - 1) * 20]);
