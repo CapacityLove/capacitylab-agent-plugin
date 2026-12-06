@@ -35,10 +35,10 @@ graders:
     - name: run-recorded
       type: regex
       target: { source: file, path: LOAD/README.md }
-      pattern: "run_[0-9a-f]{12}"
+      pattern: "run_[0-9a-f]{24,}"
     - name: report-link
       type: regex
-      pattern: "reports/run_[0-9a-f]{12}"
+      pattern: "reports/run_[0-9a-f]{24,}"
     - name: key-not-printed
       type: regex
       arm: both
