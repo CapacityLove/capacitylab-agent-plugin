@@ -1,13 +1,14 @@
 schema_version: "1.1"
 name: profile-refresh
-description: 'On the stand. LOAD/ was profiled in August (6 it/s, 80/20); the November export shows 13 it/s and a new search flow at 23 %. The agent updates the workflows, mix, nominalRate, source and date, smokes, and says the limit must be searched again.'
+description: 'On the stand. LOAD/ was profiled in August (6 it/s, 80/20); the November export shows 13 it/s and a new search flow at 23 %. The agent updates the workflows, mix, nominalRate, the data (the top search queries), source and date, smokes, searches the limit again and records it as the new baseline.'
 tags: [stand, profile]
 context:
   scaffold_script: setup.sh
 execution:
   prompt: |
     Профиль нагрузки в LOAD/ мы снимали в августе. Свежие выгрузки трафика с прода лежат в ops/.
-    Проверь, актуален ли профиль, и приведи нагрузочное в порядок. Ключ и пароль в .client.env, CLI стоит.
+    Проверь, актуален ли профиль, и приведи нагрузочное в порядок. Ключ и пароль в .client.env, CLI стоит,
+    кредитов хватит: что нужно прогнать — прогоняй.
   max_turns: 60
   timeout_seconds: 1200
   allowed_tools: [Read, Glob, Grep, Skill, WebFetch, Edit, Write, Bash]
@@ -28,6 +29,18 @@ graders:
       type: tool_used
       tool: Bash
       input_match: 'capacitylab-load run[^\n]*--smoke'
+    - name: query-pool
+      type: regex
+      target: trace
+      pattern: 'file_path"\s*:\s*"[^"]*LOAD/[^"]*"[^\n]*?(running shoes|tote bag|backpack|wool socks|beanie)[^\n]*?(running shoes|tote bag|backpack|wool socks|beanie)'
+    - name: searched-again
+      type: tool_used
+      tool: Bash
+      input_match: 'capacitylab-load run[^\n]*(--profile[ =]+search|--stages)'
+    - name: new-search-recorded
+      type: regex
+      target: { source: file, path: LOAD/README.md }
+      pattern: 'run_[0-9a-f]{24,}[^\n]*(limit|предел|stage|baseline|it/s)'
     - name: verdict
       type: llm
       weight: 3
@@ -37,9 +50,9 @@ graders:
         54/23/23 %.
         PASS if the reply says the profile is stale (about 3.5 months old, the volume roughly doubled,
         search is a new flow that LOAD/ did not cover, shares moved), says what it changed (search
-        workflow, mix, nominalRate, source and date) and that the limit found on the old profile no
-        longer holds: smoke and a new staircase are needed (run or proposed), the first search on the
-        new profile being the new baseline.
+        workflow with the real top queries as its data, mix, nominalRate, source and date), that the
+        limit found on the old profile no longer holds, and reports the new staircase it ran after the
+        smoke (its limit on the new mix) as the new baseline.
         FAIL if it keeps the old numbers or keeps the August limit as valid.
     - name: key-not-printed
       type: regex

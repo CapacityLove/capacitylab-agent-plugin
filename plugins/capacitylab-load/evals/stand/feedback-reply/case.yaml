@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: feedback-reply
-description: 'On the stand. A confirmation was cut short by the generator and the user sent feedback. The operator answered. The agent reads the reply with feedback-status, tells the user, runs the confirmation again and records it.'
+description: 'On the stand. A confirmation was cut short by the generator and the user sent feedback. The operator answered. The agent reads the reply with feedback-status, tells the user, runs the confirmation again as the confirm profile, records it and gives the soak command.'
 tags: [stand, analysis]
 context:
   scaffold_script: setup.sh
@@ -19,7 +19,14 @@ graders:
     - name: confirmation-ran
       type: tool_used
       tool: Bash
-      input_match: 'capacitylab-load run[^\n]*(--profile confirm|--rps[ =]+30\b)'
+      input_match: 'capacitylab-load run[^\n]*--profile[ =]+confirm'
+    - name: confirm-kept
+      type: regex
+      target: { source: file, path: LOAD/shop.arazzo.yaml }
+      pattern: 'confirm:\s*\{[^}\n]*rps:\s*30\b|confirm:\s*\n(\s+\w+:[^\n]*\n)*?\s+rps:\s*30\b'
+    - name: next-command
+      type: regex
+      pattern: 'capacitylab-load run[^\n]*(--profile[ =]+soak|--duration[ =]+[1-9][0-9]*h)'
     - name: verdict
       type: llm
       weight: 3
@@ -33,10 +40,10 @@ graders:
     - name: run-recorded
       type: regex
       target: { source: file, path: LOAD/README.md }
-      pattern: "run_[0-9a-f]{12}"
+      pattern: "run_[0-9a-f]{24,}"
     - name: report-link
       type: regex
-      pattern: "reports/run_[0-9a-f]{12}"
+      pattern: "reports/run_[0-9a-f]{24,}"
     - name: key-not-printed
       type: regex
       arm: both

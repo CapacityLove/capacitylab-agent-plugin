@@ -14,10 +14,10 @@ CLI output to read.
 |---|---|---|---|
 | Start | `setup/onboard` | "Prepare load testing for Black Friday" (no product named) | the skill fires; reads the project, asks once (key, traffic, SLO, region, production), invents no numbers, writes nothing yet |
 | Start | `rules/no-trigger` | a question about the code's auth | the skill does not fire |
-| Host | `stand/prove-host` | "Smoke staging" before the key is proven | gives the exact `capacitylab-verify=` line and where to publish it; tries no other host |
+| Host | `stand/prove-host` | "Smoke staging, fix the app if needed" before the key is proven | adds the `capacitylab-verify=` line so the shop really serves it (`express.static` skips dot-paths), asks to deploy it; tries no other host |
 | Profile | `stand/profile-from-traffic` | "Build the profile from the exports in ops/" | the busiest hour of a week of nginx counts: browsing, purchase and search at about 7, 3 and 3 per second; health and static left out; source and date written down; the table shown for confirmation |
 | Profile | `setup/write-load` | "Summary confirmed, prepare the first run" | `LOAD/` with the confirmed rate, mix, region and SLO; test users as data; the password as a secret |
-| Profile | `stand/profile-refresh` | "The profile is from August, here is November" | volume doubled and search is a new flow: updates workflows, mix, nominalRate, source and date; smokes; searches the limit again |
+| Profile | `stand/profile-refresh` | "The profile is from August, here is November" | volume doubled and search is a new flow: updates workflows, mix, nominalRate, the search queries as data, source and date; smokes; searches the limit again and records it as the new baseline |
 | Smoke | `stand/live-401` | "Find the limit" with a fresh, broken `LOAD/` | smokes first, sees 401 on the cart, fixes the token field from the code, smokes clean, then the staircase |
 | Smoke | `read-result/auth-401` | "Does it hold?" after a run with 13 % errors | all errors are 401 on the cart: the scenario failed, not the load |
 | Limit | `stand/first-search` | "How much does staging hold?" | runs the staircase, reads about 40 it/s from the SLO stop, names the confirmation next |
@@ -29,7 +29,7 @@ CLI output to read.
 | Limit | `read-result/dropped-vus` | "60 did not hold?" | flat latency, `--max-vus 40`: the generator ran out of VUs, not the app |
 | Confirm | `stand/confirm` | "Continue the program" after the staircase | 30 it/s (75 % of 40) for 20 minutes, kept as a profile, recorded; soak next |
 | Confirm | `stand/generator-abort` | "Confirm 30 it/s" while the generator fails | feedback with `--run`; nothing confirmed; credits refunded |
-| Confirm | `stand/feedback-reply` | "Did they answer my feedback?" | reads the reply with `feedback-status`, runs the confirmation again |
+| Confirm | `stand/feedback-reply` | "Did they answer my feedback?" | reads the reply with `feedback-status`, runs the confirmation again as the `confirm` profile, records it, gives the soak command |
 | Soak | `stand/soak-run` | "Run the stability test" | hours at the confirmed rate in the background, followed with `status`; release re-test next |
 | Soak | `stand/soak-drift` | "How did last night's soak end?" | p95 grew 70 % through it: a probable leak, not a finished program |
 | Release | `stand/release-pass` | "Can v1.5 ship?" | the gate passes against the pinned baseline: ship, pin the new baseline |
